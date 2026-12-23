@@ -28,6 +28,7 @@ _MESSAGES = {
     "wal_uncommitted_tail": "Trailing frames have no commit marker.",
     "wal_contains_commits": "The WAL contains commits. Copying the database alone may lose changes.",
     "wal_row_delta": "Table counts differ between the two copies.",
+    "unexpected_wal_sidecar": "A non-empty -wal file exists alongside a non-WAL database header.",
     "integrity_with_wal": "The integrity check with the WAL failed.",
     "integrity_main_only": "The main database failed its integrity check.",
 }
@@ -168,6 +169,7 @@ def write_report(path: Path, result: dict, *, force: bool = False) -> None:
         if target == source.resolve() or (source.exists() and target.exists() and target.samefile(source)):
             raise ValueError("report cannot replace the database or a sidecar")
     html = render_report(result).encode("utf-8", errors="replace")
+    path.parent.mkdir(parents=True, exist_ok=True)
     if not force:
         try:
             with path.open("xb") as report:
@@ -226,5 +228,5 @@ li+li{margin-top:9px}
 li::marker{color:#087b70}
 footer{font-size:13px;text-align:center;color:#50677b}
 @media(max-width:850px){.columns{display:block}main{padding:12px}header,section{padding:16px}th,td{padding:7px 4px}}
-@media print{body{background:white}*{print-color-adjust:exact}main{padding:0}}
+@media print{body{background:white}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}main{padding:0}}
 """

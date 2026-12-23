@@ -244,27 +244,35 @@ def audit_copy(db_path: Path) -> dict:
                 findings.append({"level": "WARN", "code": "wal_uncommitted_tail", "detail": f"{wal_info['uncommitted_tail_frames']} trailing WAL frame(s) have no commit boundary."})
             if wal_info.get("commit_frames"):
                 findings.append({"level": "WARN", "code": "wal_contains_commits", "detail": f"WAL holds {wal_info['commit_frames']} commit frame(s); copying only the main .db file would silently lose committed changes."})
+    elif wal_info and not wal_info.get("empty"):
+        findings.append({
+            "level": "WARN",
+            "code": "unexpected_wal_sidecar",
+            "detail": "Main database header is not in WAL mode, yet a non-empty -wal sidecar is present. Verify backup pairing.",
+        })
 
     # Isolated zero-write recovery drill (never touches source files)
     drill: dict = {}
     with tempfile.TemporaryDirectory(prefix="sqlite-copy-doctor-") as tmp:
         tmp_root = Path(tmp)
         main_only = tmp_root / "main_only.db"
-        shutil.copy2(db_path, main_only)
+        # Use copyfile so read-only backup attributes never break replay or Windows cleanup.
+        shutil.copyfile(db_path, main_only)
         drill["without_wal"] = _inspect_temp_db(main_only)
 
         if wal_info and not wal_info.get("empty") and wal_info.get("header_ok") and wal_info.get("page_size_match", True):
             with_wal = tmp_root / "with_wal.db"
-            shutil.copy2(db_path, with_wal)
-            shutil.copy2(wal_path, Path(str(with_wal) + "-wal"))
+            shutil.copyfile(db_path, with_wal)
+            shutil.copyfile(wal_path, Path(str(with_wal) + "-wal"))
             drill["with_wal"] = _inspect_temp_db(with_wal)
             deltas: dict[str, int] = {}
-            all_tables = sorted(set(drill["without_wal"]["table_counts"]) | set(drill["with_wal"]["table_counts"]))
-            for tbl in all_tables:
-                before = drill["without_wal"]["table_counts"].get(tbl, 0)
-                after = drill["with_wal"]["table_counts"].get(tbl, 0)
-                if before != after:
-                    deltas[tbl] = after - before
+            if drill["without_wal"]["ok"] and drill["with_wal"]["ok"]:
+                all_tables = sorted(set(drill["without_wal"]["table_counts"]) | set(drill["with_wal"]["table_counts"]))
+                for tbl in all_tables:
+                    before = drill["without_wal"]["table_counts"].get(tbl, 0)
+                    after = drill["with_wal"]["table_counts"].get(tbl, 0)
+                    if before != after:
+                        deltas[tbl] = after - before
             drill["wal_row_deltas"] = deltas
             if deltas:
                 delta_str = ", ".join(f"{k}: {v:+d}" for k, v in deltas.items())

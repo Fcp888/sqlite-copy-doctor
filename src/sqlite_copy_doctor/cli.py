@@ -80,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
         return {"PASS": 0, "WARN": 1, "UNKNOWN": 1, "FAIL": 2}[result["verdict"]]
     except (ValueError, OSError) as exc:
         if getattr(args, "json", False):
-            print(json.dumps({"error": str(exc)}))
+            print(json.dumps({"error": str(exc)}, ensure_ascii=False))
         else:
             print(f"error: {exc}", file=sys.stderr)
         return 2
