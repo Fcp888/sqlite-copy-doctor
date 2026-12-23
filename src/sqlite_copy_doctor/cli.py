@@ -9,6 +9,7 @@ import sys
 
 from . import __version__
 from .inspector import audit_copy, create_demo_pair
+from .report import write_report
 
 
 def _format_terminal(result: dict) -> str:
@@ -53,6 +54,8 @@ def main(argv: list[str] | None = None) -> int:
     check = sub.add_parser("check", help="Inspect a stopped SQLite DB copy and optional -wal sidecar")
     check.add_argument("database", type=Path)
     check.add_argument("--json", action="store_true")
+    check.add_argument("--report", type=Path, metavar="FILE", help="Write a standalone offline HTML report")
+    check.add_argument("--force", action="store_true", help="Replace an existing report")
 
     demo = sub.add_parser("demo", help="Create a reproducible WAL demo pair (full vs naive .db-only copy)")
     demo.add_argument("directory", type=Path)
@@ -65,7 +68,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  1. {out['full_db']} (+ .db-wal holding 3 extra committed rows)")
             print(f"  2. {out['naive_db']} (main .db copied alone)")
             return 0
+        if args.force and not args.report:
+            parser.error("--force requires --report")
         result = audit_copy(args.database)
+        if args.report:
+            write_report(args.report, result, force=args.force)
         if args.json:
             print(json.dumps(result, ensure_ascii=False, indent=2))
         else:
