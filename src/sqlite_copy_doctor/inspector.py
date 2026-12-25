@@ -179,9 +179,14 @@ def create_demo_pair(target_dir: Path) -> dict:
     full_db = target_dir / "full_with_wal.db"
     full_wal = Path(str(full_db) + "-wal")
     naive_db = target_dir / "naive_db_only.db"
-    for p in (full_db, full_wal, Path(str(full_db) + "-shm"), naive_db):
-        if p.exists():
-            p.unlink()
+    targets = (full_db, full_wal, Path(str(full_db) + "-shm"), naive_db)
+    existing = [p for p in targets if p.exists()]
+    if existing:
+        names = ", ".join(p.name for p in existing)
+        raise FileExistsError(
+            f"Refusing to overwrite existing file(s) in {target_dir}: {names}. "
+            "Choose an empty directory or remove those files before running demo."
+        )
 
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp) / "work.db"
